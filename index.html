@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hally Game - استراتيجية الحرب</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h1>🎮 Hally Game</h1>
+      <p>لعبة استراتيجية الحرب المعقدة</p>
+    </div>
+    
+    <div class="game-wrapper">
+      <canvas id="game-canvas" width="800" height="600"></canvas>
+      <div class="sidebar">
+        <div class="panel">
+          <h3>المعلومات</h3>
+          <div id="game-info">
+            <p>الدور: <span id="turn">1</span></p>
+            <p>اللاعب: <span id="player">1</span></p>
+          </div>
+        </div>
+        
+        <div class="panel">
+          <h3>الموارد</h3>
+          <div id="resources">
+            <p>💰 الذهب: <span id="gold">1000</span></p>
+            <p>🌾 الطعام: <span id="food">500</span></p>
+            <p>🌳 الخشب: <span id="wood">300</span></p>
+          </div>
+        </div>
+        
+        <div class="panel">
+          <h3>الإجراءات</h3>
+          <button id="end-turn-btn">إنهاء الدور</button>
+          <button id="pause-btn">إيقاف</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  
+  <script src="dist/main.js"></script>
+</body>
+</html>
