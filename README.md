@@ -31,3 +31,10 @@ All six areas now have zone-specific PBR floor materials and tinted plaster wall
 
 
 Android visual campaign test package ID: `com.thestillhour.game.visualzones` (version 0.2). It is intentionally separate from earlier test APKs so it can be installed alongside them.
+
+
+## THE ECHO MAZE — wide-scale rebuild (v0.3)
+
+The first maze has been rebuilt as an 11 × 13-cell labyrinth with 14-metre cells (154 × 182 metres overall). It has a deterministic carved route, cross-links, loops, dead ends, three wide atria, 9–17 metre walls, an open overhead superstructure, industrial service ducts, sparse practical lighting, a reflective flooded atrium, and three relay stations distributed along a computed start-to-exit path. The exit and all later campaign zones have been moved beyond the expanded maze so the maze does not overlap Yellow Complex.
+
+The maze uses CC0 Poly Haven concrete floor and wall PBR maps. This is a large procedural architectural environment with textured surfaces, not a finished scanned AAA environment. Collision traversal, puzzle difficulty and Android frame rate still need an on-device play-test.
