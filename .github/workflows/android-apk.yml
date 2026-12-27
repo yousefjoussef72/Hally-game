@@ -35,7 +35,16 @@ jobs:
           unzip -q godot.zip -d godot-bin
           sudo install -m 0755 godot-bin/Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot
           wget -q "https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_export_templates.tpz" -O templates.tpz
-          unzip -q templates.tpz -d "$HOME/.local/share/godot/export_templates/4.8.stable"
+          mkdir -p templates-unpacked
+          unzip -q templates.tpz -d templates-unpacked
+          if [ -d templates-unpacked/templates ]; then
+            cp -a templates-unpacked/templates/. "$HOME/.local/share/godot/export_templates/4.8.stable/"
+          else
+            cp -a templates-unpacked/. "$HOME/.local/share/godot/export_templates/4.8.stable/"
+          fi
+          if [ -f templates-unpacked/version.txt ]; then
+            cp templates-unpacked/version.txt "$HOME/.local/share/godot/export_templates/4.8.stable/version.txt"
+          fi
 
       - name: Configure Godot Android SDK paths
         run: |
