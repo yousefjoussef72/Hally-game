@@ -96,10 +96,13 @@ func _apply_visual_upgrade() -> void:
     _add_cinematic_key_light()
     _add_pool_reflection_probe()
     _add_campaign_reflection_probes()
+    _add_maze_reflection_probes()
     _add_pool_detail_geometry()
+    _add_maze_atmosphere()
     _upgrade_camera_framing()
     _upgrade_pool_water()
     _apply_awaken_pool_pbr()
+    _apply_maze_pbr()
 
 func _enhance_environment() -> void:
     var world := _main.get_node_or_null("WorldEnvironment") as WorldEnvironment
@@ -108,7 +111,10 @@ func _enhance_environment() -> void:
     var env := world.environment
     # The Mobile renderer does not implement SSAO; PBR surface maps provide the material detail.
     env.ssao_enabled = false
-    env.ambient_light_energy = maxf(env.ambient_light_energy, 0.40)
+    env.ambient_light_energy = maxf(env.ambient_light_energy, 0.44)
+    env.fog_enabled = true
+    env.fog_density = 0.008
+    env.fog_light_color = Color(0.27, 0.36, 0.42)
     env.glow_enabled = true
     env.glow_intensity = 0.40
     env.adjustment_enabled = true
@@ -125,7 +131,7 @@ func _add_cinematic_key_light() -> void:
     light.shadow_enabled = true
     light.shadow_bias = 0.045
     light.shadow_normal_bias = 1.25
-    light.directional_shadow_max_distance = 48.0
+    light.directional_shadow_max_distance = 96.0
     _main.add_child(light)
 
 func _add_pool_reflection_probe() -> void:
@@ -149,15 +155,15 @@ func _add_campaign_reflection_probes() -> void:
         "ZoneRoot_4_FORGOTTEN_SCHOOL",
         "ZoneRoot_5_ARRIVAL_TERMINAL"
     ]
+    var zone_centres := [-262.0, -309.0, -356.0, -403.0, -450.0]
     var intensities := [0.12, 0.42, 0.24, 0.12, 0.22]
     for i in range(zone_roots.size()):
         var zone_root := _main.get_node_or_null(zone_roots[i]) as Node3D
         if zone_root == null:
-            push_warning("Reflection probe skipped; missing " + zone_roots[i])
             continue
         var probe := ReflectionProbe.new()
         probe.name = "ZoneReflectionProbe_%d" % (i + 1)
-        probe.position = Vector3(0.0, 3.0, -47.0 * float(i + 1))
+        probe.position = Vector3(0.0, 3.0, float(zone_centres[i]))
         probe.size = Vector3(33.0, 5.8, 27.0)
         probe.box_projection = true
         probe.interior = true
@@ -165,6 +171,63 @@ func _add_campaign_reflection_probes() -> void:
         probe.enable_shadows = false
         probe.update_mode = ReflectionProbe.UPDATE_ONCE
         zone_root.add_child(probe)
+
+func _add_maze_reflection_probes() -> void:
+    var probe_centres := [
+        Vector3(-42.0, 8.0, -103.0),
+        Vector3(42.0, 8.0, -145.0),
+        Vector3(-28.0, 8.0, -187.0)
+    ]
+    for i in range(probe_centres.size()):
+        var probe := ReflectionProbe.new()
+        probe.name = "MazeAtriumReflection_%02d" % i
+        probe.position = probe_centres[i]
+        probe.size = Vector3(27.0, 20.0, 27.0)
+        probe.box_projection = true
+        probe.interior = true
+        probe.intensity = 0.32 if i != 1 else 0.46
+        probe.enable_shadows = false
+        probe.update_mode = ReflectionProbe.UPDATE_ONCE
+        _main.add_child(probe)
+
+func _add_maze_atmosphere() -> void:
+    var mote_material := StandardMaterial3D.new()
+    mote_material.albedo_color = Color(0.72, 0.84, 0.88, 0.46)
+    mote_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    mote_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    var mote_mesh := SphereMesh.new()
+    mote_mesh.radius = 0.025
+    mote_mesh.height = 0.05
+    mote_mesh.radial_segments = 6
+    mote_mesh.rings = 4
+    mote_mesh.material = mote_material
+    var cloud_centres := [
+        Vector3(-42.0, 8.0, -103.0),
+        Vector3(42.0, 8.0, -145.0),
+        Vector3(-28.0, 8.0, -187.0)
+    ]
+    for i in range(cloud_centres.size()):
+        var dust := CPUParticles3D.new()
+        dust.name = "MazeDustMotes_%02d" % i
+        dust.amount = 52
+        dust.lifetime = 14.0
+        dust.preprocess = 2.5
+        dust.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+        dust.emission_box_extents = Vector3(13.0, 7.0, 13.0)
+        dust.direction = Vector3(0.1, 0.08, 0.0)
+        dust.spread = 45.0
+        dust.gravity = Vector3(0.0, -0.008, 0.0)
+        dust.initial_velocity_min = 0.008
+        dust.initial_velocity_max = 0.035
+        dust.damping_min = 0.002
+        dust.damping_max = 0.009
+        dust.scale_amount_min = 0.4
+        dust.scale_amount_max = 0.8
+        dust.color = Color(0.72, 0.84, 0.88, 0.42)
+        dust.mesh = mote_mesh
+        dust.position = cloud_centres[i]
+        _main.add_child(dust)
+
 
 func _make_material(color: Color, roughness: float, metallic: float) -> StandardMaterial3D:
     var mat := StandardMaterial3D.new()
@@ -438,6 +501,43 @@ func _apply_awaken_pool_pbr() -> void:
                 break
 
     print("Campaign PBR applied: ", applied_floor, " floors and ", applied_wall, " walls.")
+
+func _apply_maze_pbr() -> void:
+    var floor_albedo_path := "res://assets/textures/concrete_floor_02/concrete_floor_02_diff_1k.jpg"
+    var floor_rough_path := "res://assets/textures/concrete_floor_02/concrete_floor_02_rough_1k.jpg"
+    var wall_albedo_path := "res://assets/textures/concrete_wall_001/concrete_wall_001_diff_1k.jpg"
+    var wall_rough_path := "res://assets/textures/concrete_wall_001/concrete_wall_001_rough_1k.jpg"
+    if not ResourceLoader.exists(floor_albedo_path) or not ResourceLoader.exists(floor_rough_path):
+        push_warning("Maze concrete floor maps are missing.")
+        return
+    if not ResourceLoader.exists(wall_albedo_path) or not ResourceLoader.exists(wall_rough_path):
+        push_warning("Maze concrete wall maps are missing.")
+        return
+    var floor_albedo := load(floor_albedo_path) as Texture2D
+    var floor_roughness := load(floor_rough_path) as Texture2D
+    var wall_albedo := load(wall_albedo_path) as Texture2D
+    var wall_roughness := load(wall_rough_path) as Texture2D
+    if floor_albedo == null or floor_roughness == null or wall_albedo == null or wall_roughness == null:
+        push_warning("Maze PBR textures failed to load.")
+        return
+    var floor_material := _make_triplanar_material(
+        floor_albedo, floor_roughness, Color(0.78, 0.86, 0.88), 0.40
+    )
+    var wall_material := _make_triplanar_material(
+        wall_albedo, wall_roughness, Color(0.66, 0.76, 0.81), 0.50
+    )
+    var applied_floor := 0
+    var applied_walls := 0
+    for item in _main.find_children("*", "MeshInstance3D", true, false):
+        var mesh_instance := item as MeshInstance3D
+        var parent_name := String(mesh_instance.get_parent().name)
+        if parent_name in ["MazeGrandFloor", "MazeEntryApron", "MazeExitApproach"]:
+            mesh_instance.material_override = floor_material
+            applied_floor += 1
+        elif parent_name.begins_with("MazeWall_N_") or parent_name.begins_with("MazeWall_W_") or parent_name.begins_with("MazeWall_E_") or parent_name.begins_with("MazeWall_S_"):
+            mesh_instance.material_override = wall_material
+            applied_walls += 1
+    print("Huge maze PBR applied: ", applied_floor, " floors, ", applied_walls, " walls.")
 
 func _process(_delta: float) -> void:
     if _water_materials.is_empty():
