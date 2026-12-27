@@ -95,6 +95,7 @@ func _apply_visual_upgrade() -> void:
     _enhance_environment()
     _add_cinematic_key_light()
     _add_pool_reflection_probe()
+    _add_campaign_reflection_probes()
     _add_pool_detail_geometry()
     _upgrade_camera_framing()
     _upgrade_pool_water()
@@ -138,6 +139,32 @@ func _add_pool_reflection_probe() -> void:
     probe.enable_shadows = false
     probe.update_mode = ReflectionProbe.UPDATE_ONCE
     _main.add_child(probe)
+
+
+func _add_campaign_reflection_probes() -> void:
+    var zone_roots := [
+        "ZoneRoot_1_YELLOW_COMPLEX",
+        "ZoneRoot_2_DEAD_MALL",
+        "ZoneRoot_3_ENDLESS_HOTEL",
+        "ZoneRoot_4_FORGOTTEN_SCHOOL",
+        "ZoneRoot_5_ARRIVAL_TERMINAL"
+    ]
+    var intensities := [0.12, 0.42, 0.24, 0.12, 0.22]
+    for i in range(zone_roots.size()):
+        var zone_root := _main.get_node_or_null(zone_roots[i]) as Node3D
+        if zone_root == null:
+            push_warning("Reflection probe skipped; missing " + zone_roots[i])
+            continue
+        var probe := ReflectionProbe.new()
+        probe.name = "ZoneReflectionProbe_%d" % (i + 1)
+        probe.position = Vector3(0.0, 3.0, -47.0 * float(i + 1))
+        probe.size = Vector3(33.0, 5.8, 27.0)
+        probe.box_projection = true
+        probe.interior = true
+        probe.intensity = float(intensities[i])
+        probe.enable_shadows = false
+        probe.update_mode = ReflectionProbe.UPDATE_ONCE
+        zone_root.add_child(probe)
 
 func _make_material(color: Color, roughness: float, metallic: float) -> StandardMaterial3D:
     var mat := StandardMaterial3D.new()
@@ -271,38 +298,94 @@ func _make_triplanar_material(albedo: Texture2D, roughness: Texture2D, tint: Col
     return material
 
 func _apply_awaken_pool_pbr() -> void:
-    var floor_albedo_path := "res://assets/textures/floor_tiles_08/floor_tiles_08_diff_1k.jpg"
-    var floor_rough_path := "res://assets/textures/floor_tiles_08/floor_tiles_08_rough_1k.jpg"
     var wall_albedo_path := "res://assets/textures/concrete_wall_001/concrete_wall_001_diff_1k.jpg"
     var wall_rough_path := "res://assets/textures/concrete_wall_001/concrete_wall_001_rough_1k.jpg"
-
-    if not ResourceLoader.exists(floor_albedo_path) or not ResourceLoader.exists(floor_rough_path):
-        push_warning("PBR floor maps are missing; run scripts/fetch_visual_assets.sh before exporting.")
-        return
     if not ResourceLoader.exists(wall_albedo_path) or not ResourceLoader.exists(wall_rough_path):
         push_warning("PBR wall maps are missing; run scripts/fetch_visual_assets.sh before exporting.")
         return
 
-    var floor_albedo := load(floor_albedo_path) as Texture2D
-    var floor_roughness := load(floor_rough_path) as Texture2D
     var wall_albedo := load(wall_albedo_path) as Texture2D
     var wall_roughness := load(wall_rough_path) as Texture2D
-    if floor_albedo == null or floor_roughness == null or wall_albedo == null or wall_roughness == null:
-        push_warning("PBR texture import failed; keeping the procedural materials.")
+    if wall_albedo == null or wall_roughness == null:
+        push_warning("PBR wall textures failed to load; keeping procedural wall materials.")
         return
 
-    var floor_material := _make_triplanar_material(
-        floor_albedo, floor_roughness, Color(0.78, 0.87, 0.84), 0.6666667
-    )
-    var wall_material := _make_triplanar_material(
-        wall_albedo, wall_roughness, Color(0.76, 0.84, 0.82), 0.6666667
-    )
+    var wall_tints: Dictionary = {
+        0: Color(0.76, 0.84, 0.82),
+        1: Color(0.94, 0.84, 0.57),
+        2: Color(0.73, 0.80, 0.82),
+        3: Color(0.86, 0.75, 0.66),
+        4: Color(0.78, 0.84, 0.72),
+        5: Color(0.78, 0.88, 0.91)
+    }
+    var wall_materials: Dictionary = {}
+    for zone_index in range(6):
+        var wall_tint: Color = wall_tints[zone_index]
+        wall_materials[zone_index] = _make_triplanar_material(
+            wall_albedo, wall_roughness, wall_tint, 0.6666667
+        )
 
-    var floor_names: Array[String] = [
+    var floor_definitions: Dictionary = {
+        0: {
+            "albedo": "res://assets/textures/floor_tiles_08/floor_tiles_08_diff_1k.jpg",
+            "roughness": "res://assets/textures/floor_tiles_08/floor_tiles_08_rough_1k.jpg",
+            "tint": Color(0.78, 0.87, 0.84),
+            "scale": 0.6666667
+        },
+        1: {
+            "albedo": "res://assets/textures/dirty_carpet/dirty_carpet_diff_1k.jpg",
+            "roughness": "res://assets/textures/dirty_carpet/dirty_carpet_rough_1k.jpg",
+            "tint": Color(0.94, 0.90, 0.74),
+            "scale": 1.6666667
+        },
+        2: {
+            "albedo": "res://assets/textures/terrazzo_tiles/terrazzo_tiles_diff_1k.jpg",
+            "roughness": "res://assets/textures/terrazzo_tiles/terrazzo_tiles_rough_1k.jpg",
+            "tint": Color(0.83, 0.89, 0.91),
+            "scale": 0.5
+        },
+        3: {
+            "albedo": "res://assets/textures/wood_floor_worn/wood_floor_worn_diff_1k.jpg",
+            "roughness": "res://assets/textures/wood_floor_worn/wood_floor_worn_rough_1k.jpg",
+            "tint": Color(0.90, 0.86, 0.81),
+            "scale": 0.5
+        },
+        4: {
+            "albedo": "res://assets/textures/concrete_floor/concrete_floor_diff_1k.jpg",
+            "roughness": "res://assets/textures/concrete_floor/concrete_floor_rough_1k.jpg",
+            "tint": Color(0.82, 0.88, 0.80),
+            "scale": 0.4761905
+        },
+        5: {
+            "albedo": "res://assets/textures/concrete_floor_02/concrete_floor_02_diff_1k.jpg",
+            "roughness": "res://assets/textures/concrete_floor_02/concrete_floor_02_rough_1k.jpg",
+            "tint": Color(0.82, 0.89, 0.93),
+            "scale": 0.5
+        }
+    }
+
+    var floor_materials: Dictionary = {}
+    for zone_index in range(6):
+        var definition: Dictionary = floor_definitions[zone_index]
+        var albedo_path := String(definition["albedo"])
+        var roughness_path := String(definition["roughness"])
+        if not ResourceLoader.exists(albedo_path) or not ResourceLoader.exists(roughness_path):
+            push_warning("PBR floor maps are missing for zone %d." % zone_index)
+            continue
+        var albedo := load(albedo_path) as Texture2D
+        var roughness := load(roughness_path) as Texture2D
+        if albedo == null or roughness == null:
+            push_warning("PBR floor maps failed to load for zone %d." % zone_index)
+            continue
+        var tint: Color = definition["tint"]
+        var scale: float = float(definition["scale"])
+        floor_materials[zone_index] = _make_triplanar_material(albedo, roughness, tint, scale)
+
+    var pool_floor_names: Array[String] = [
         "RearFloorSlab", "FrontFloorSlab", "WestMiddleSlab",
         "CenterMiddleSlab", "EastMiddleSlab", "CorridorFloor"
     ]
-    var wall_names: Array[String] = [
+    var pool_wall_names: Array[String] = [
         "WestWall", "EastWall", "EntryWall", "BackWallLeft",
         "BackWallRight", "BackWallAboveGate", "Ceiling",
         "CorridorWestWall", "CorridorEastWall", "CorridorCeiling"
@@ -315,14 +398,46 @@ func _apply_awaken_pool_pbr() -> void:
         if not mesh_instance.has_meta("architectural_size"):
             continue
         var parent_name := String(mesh_instance.get_parent().name)
-        if floor_names.has(parent_name) or parent_name.ends_with("PoolBottom") or parent_name.contains("PoolWall"):
-            mesh_instance.material_override = floor_material
-            applied_floor += 1
-        elif wall_names.has(parent_name):
-            mesh_instance.material_override = wall_material
-            applied_wall += 1
 
-    print("Awakening Pool PBR: floor surfaces=", applied_floor, " wall surfaces=", applied_wall)
+        if pool_floor_names.has(parent_name):
+            if floor_materials.has(0):
+                mesh_instance.material_override = floor_materials[0]
+                applied_floor += 1
+            continue
+        if parent_name.ends_with("PoolBottom"):
+            if floor_materials.has(0):
+                mesh_instance.material_override = floor_materials[0]
+                applied_floor += 1
+            continue
+        if parent_name.contains("PoolWall") or pool_wall_names.has(parent_name):
+            if wall_materials.has(0):
+                mesh_instance.material_override = wall_materials[0]
+                applied_wall += 1
+            continue
+
+        for zone_index in range(1, 6):
+            if parent_name == "ZoneFloor_%d" % zone_index:
+                if floor_materials.has(zone_index):
+                    mesh_instance.material_override = floor_materials[zone_index]
+                    applied_floor += 1
+                break
+
+            var zone_walls: Array[String] = [
+                "ZoneCeiling_%d" % zone_index,
+                "ZoneWestWall_%d" % zone_index,
+                "ZoneEastWall_%d" % zone_index,
+                "ZoneRearWall_%d" % zone_index,
+                "ZoneFrontWall_%d" % zone_index,
+                "ZoneRearLintel_%d" % zone_index,
+                "ZoneFrontLintel_%d" % zone_index
+            ]
+            if zone_walls.has(parent_name):
+                if wall_materials.has(zone_index):
+                    mesh_instance.material_override = wall_materials[zone_index]
+                    applied_wall += 1
+                break
+
+    print("Campaign PBR applied: ", applied_floor, " floors and ", applied_wall, " walls.")
 
 func _process(_delta: float) -> void:
     if _water_materials.is_empty():
