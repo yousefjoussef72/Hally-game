@@ -1,38 +1,20 @@
-# Hally Game - Complex Strategy War Game
+# THE STILL HOUR 4.1 — THE ECHO MAZE
 
-A sophisticated turn-based strategy war game built with JavaScript for web browsers.
+مشروع لعبة رعب نفسي واستكشاف ثلاثية الأبعاد مبني باستخدام **Godot 4.8**، وموجّه أساسًا إلى Android.
 
-## Features
-- **Turn-Based Combat System**: Strategic gameplay with tactical positioning
-- **Multiple Unit Types**: Infantry, Cavalry, Archers, Siege Weapons
-- **Resource Management**: Gold, Food, Wood for building and unit recruitment
-- **Dynamic Map System**: Procedurally generated or custom battlefields
-- **AI Opponents**: Intelligent enemy strategy and decision-making
-- **Multiplayer Support**: Play against other players online
-- **Campaign Mode**: Story-driven missions and objectives
-- **Technology Tree**: Upgrade units and unlock new abilities
+## فتح المشروع
 
-## Getting Started
+افتح `project.godot` باستخدام Godot 4.8 ثم شغّل المشهد الرئيسي `scenes/Main.tscn`.
 
-```bash
-npm install
-npm start
-```
+## محتوى النسخة
 
-Visit `http://localhost:8000` in your browser to play.
+- حملة من ست مناطق مترابطة ونهايات متعددة.
+- فصل **The Echo Maze** بعد بوابة المسبح، مع حواجز متعرجة ومفاتيح تفاعلية ولغز ترتيبها: ECHO ثم TIDE ثم STILL.
+- تحكم باللمس على الهاتف، وحركة ولوحة مفاتيح على الكمبيوتر.
+- مؤثرات صوتية بصيغة Ogg Vorbis لتقليل حجم الملفات مع الاحتفاظ بالصوت داخل المشروع.
 
-## Project Structure
+## ملاحظات التطوير
 
-- `/src` - Source code
-- `/assets` - Game assets (sprites, sounds, maps)
-- `/dist` - Compiled output
-- `/docs` - Documentation
+هذه نسخة تطوير وليست إصدارًا نهائيًا. تم فحص سلامة أرشيف المصدر ومراجعة وجود الملفات المشار إليها. لم يتم تشغيل المشروع أو تصديره باستخدام Godot 4.8 في بيئة إعداد الملفات؛ يجب اختباره على الجهاز المستهدف قبل اعتماد النسخة. راجع `VALIDATION_AR.md` و`CHANGELOG_AR.md`.
 
-## Technologies
-- JavaScript (ES6+)
-- Canvas API for rendering
-- Web Sockets for multiplayer
-- Node.js for development
-
-## License
-MIT
+مجلد Vercel يعرض صفحة تعريفية فقط؛ نسخة الويب القابلة للعب تحتاج إلى تصدير Godot Web منفصل.

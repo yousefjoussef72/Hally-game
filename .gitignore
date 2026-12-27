@@ -1,12 +1,6 @@
-node_modules/
-dist/
+.godot/
+*.tmp
 *.log
-.DS_Store
-.env
-.env.local
-coverage/
-.cache/
-build/
-*.swp
-*.swo
-*~
+*.apk
+*.aab
+*.keystore

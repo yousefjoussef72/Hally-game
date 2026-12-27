@@ -1,47 +1,44 @@
-<!DOCTYPE html>
-<html lang="ar">
+<!doctype html>
+<html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Hally Game - استراتيجية الحرب</title>
-  <link rel="stylesheet" href="styles.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#090b0e">
+<title>THE STILL HOUR — The Echo Maze</title>
+<style>
+:root{color-scheme:dark;--bg:#090b0e;--panel:#11171c;--line:#27323a;--muted:#9aa6ad;--white:#edf1ee;--gold:#c8b58b}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% 0%,#1c2529 0%,var(--bg) 58%);color:var(--white);font:16px/1.7 system-ui,sans-serif;min-height:100vh}
+main{width:min(900px,calc(100% - 36px));margin:0 auto;padding:12vh 0 64px}.eyebrow{letter-spacing:.28em;text-transform:uppercase;color:var(--gold);font-size:.72rem}
+h1{font-size:clamp(2.8rem,9vw,6.5rem);line-height:.98;letter-spacing:.08em;font-weight:500;margin:24px 0 18px}
+.lead{max-width:620px;color:#c2cbc9;font-size:1.12rem}.rule{height:1px;background:linear-gradient(90deg,var(--gold),transparent);margin:38px 0}
+.panel{border:1px solid var(--line);background:linear-gradient(145deg,#131b20e8,#0e1317e8);padding:26px;border-radius:8px}
+.panel h2{font-size:1rem;letter-spacing:.14em;font-weight:500;margin:0 0 12px;color:var(--gold)}
+.zones{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-top:18px}
+.zone{border:1px solid var(--line);padding:12px 14px;color:#d0d6d3;font-size:.88rem;background:#0c1115}
+.meta{display:flex;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:.82rem;margin-top:22px}
+footer{margin-top:56px;color:#7e898e;font-size:.78rem}
+</style>
 </head>
 <body>
-  <div class="container">
-    <div class="header">
-      <h1>🎮 Hally Game</h1>
-      <p>لعبة استراتيجية الحرب المعقدة</p>
-    </div>
-    
-    <div class="game-wrapper">
-      <canvas id="game-canvas" width="800" height="600"></canvas>
-      <div class="sidebar">
-        <div class="panel">
-          <h3>المعلومات</h3>
-          <div id="game-info">
-            <p>الدور: <span id="turn">1</span></p>
-            <p>اللاعب: <span id="player">1</span></p>
-          </div>
-        </div>
-        
-        <div class="panel">
-          <h3>الموارد</h3>
-          <div id="resources">
-            <p>💰 الذهب: <span id="gold">1000</span></p>
-            <p>🌾 الطعام: <span id="food">500</span></p>
-            <p>🌳 الخشب: <span id="wood">300</span></p>
-          </div>
-        </div>
-        
-        <div class="panel">
-          <h3>الإجراءات</h3>
-          <button id="end-turn-btn">إنهاء الدور</button>
-          <button id="pause-btn">إيقاف</button>
-        </div>
-      </div>
-    </div>
-  </div>
-  
-  <script src="dist/main.js"></script>
+<main>
+<div class="eyebrow">A psychological exploration game · Godot 4.8</div>
+<h1>THE STILL<br>HOUR</h1>
+<p class="lead">A quiet journey through places that should not exist. Six connected spaces, environmental puzzles, and something that never stops watching.</p>
+<div class="rule"></div>
+<section class="panel">
+<h2>THE ECHO MAZE · DEVELOPMENT BUILD 4.1</h2>
+<p>The Android-focused Godot project includes the opening pool, a multi-turn echo maze, touch controls, environmental interactions, and the connected campaign framework.</p>
+<div class="zones">
+<div class="zone">01 — AWAKENING POOL</div>
+<div class="zone">02 — YELLOW COMPLEX</div>
+<div class="zone">03 — DEAD MALL</div>
+<div class="zone">04 — ENDLESS HOTEL</div>
+<div class="zone">05 — FORGOTTEN SCHOOL</div>
+<div class="zone">06 — ARRIVAL TERMINAL</div>
+</div>
+<div class="meta"><span>GODOT 4.8</span><span>ANDROID TARGET</span><span>VERSION 4.1</span></div>
+</section>
+<footer>This site is a project landing page. The playable browser build is not included; a separate Godot Web export is required.</footer>
+</main>
 </body>
 </html>
