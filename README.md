@@ -23,3 +23,8 @@
 ## خامات الرسوم للمنطقة الأولى
 
 يحمّل سير بناء Android خامات أرضية البلاط والجص المتآكل من Poly Haven تلقائيًا قبل استيراد المشروع. الخامات مجانية بترخيص CC0 ومذكورة في `ASSET_CREDITS.md`. لتحضير المشروع محليًا، شغّل `bash scripts/fetch_visual_assets.sh` قبل فتحه في Godot.
+
+
+## Campaign-wide visual pass
+
+All six areas now have zone-specific PBR floor materials and tinted plaster wall materials. The pool retains its wet tile treatment; Yellow Complex uses worn carpet, Dead Mall terrazzo, Endless Hotel weathered wood, Forgotten School worn concrete, and Arrival Terminal a cooler concrete surface. Reflection probes are placed per campaign zone. Textures are downloaded by the Android workflow before Godot imports the project.
