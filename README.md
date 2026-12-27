@@ -38,3 +38,6 @@ Android visual campaign test package ID: `com.thestillhour.game.visualzones` (ve
 The first maze has been rebuilt as an 11 × 13-cell labyrinth with 14-metre cells (154 × 182 metres overall). It has a deterministic carved route, cross-links, loops, dead ends, three wide atria, 9–17 metre walls, an open overhead superstructure, industrial service ducts, sparse practical lighting, a reflective flooded atrium, and three relay stations distributed along a computed start-to-exit path. The exit and all later campaign zones have been moved beyond the expanded maze so the maze does not overlap Yellow Complex.
 
 The maze uses CC0 Poly Haven concrete floor and wall PBR maps. This is a large procedural architectural environment with textured surfaces, not a finished scanned AAA environment. Collision traversal, puzzle difficulty and Android frame rate still need an on-device play-test.
+
+
+Android maze test build: version 0.3, package ID `com.thestillhour.game.visualzones`, build number 3.
