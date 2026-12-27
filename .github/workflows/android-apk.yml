@@ -1,3 +1,4 @@
+# Visual PBR pass: download CC0 textures before Godot resource import.
 name: Build Android APK
 
 on:
