@@ -1,0 +1,234 @@
+extends Node
+
+# Mobile cinematic visual pass for THE STILL HOUR.
+# Keeps the Compatibility renderer for broad Android support.
+
+const POOL_WATER_SHADER := """
+shader_type spatial;
+render_mode blend_mix, cull_disabled, depth_draw_never, diffuse_burley, specular_schlick_ggx;
+uniform vec3 player_position = vec3(0.0);
+uniform float disturbance = 0.0;
+varying vec3 world_position;
+
+void vertex() {
+    vec3 original_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+    float d = distance(original_world.xz, player_position.xz);
+    float broad_wave = sin(original_world.x * 1.35 + TIME * 0.48) * 0.018;
+    broad_wave += cos(original_world.z * 1.7 - TIME * 0.39) * 0.016;
+    float player_ripple = sin(d * 13.0 - TIME * 7.0) * 0.028 * disturbance * exp(-d * 0.62);
+    VERTEX.y += broad_wave + player_ripple;
+    world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+    vec2 p = world_position.xz;
+    float caustic_a = sin(p.x * 2.7 + TIME * 0.28 + sin(p.y * 2.0));
+    float caustic_b = cos(p.y * 2.35 - TIME * 0.23 + cos(p.x * 1.75));
+    float caustics = pow(max(caustic_a * caustic_b, 0.0), 6.0);
+    float fresnel = pow(1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), 3.0);
+    vec3 deep_color = vec3(0.012, 0.075, 0.095);
+    vec3 shallow_color = vec3(0.045, 0.245, 0.265);
+    vec3 water_color = mix(deep_color, shallow_color, clamp(0.22 + fresnel * 0.42 + caustics * 0.20, 0.0, 1.0));
+    ALBEDO = water_color;
+    ROUGHNESS = mix(0.16, 0.055, fresnel);
+    METALLIC = 0.08;
+    SPECULAR = 0.82;
+    EMISSION = vec3(0.025, 0.14, 0.16) * caustics * 0.28;
+    ALPHA = clamp(0.80 + fresnel * 0.16, 0.78, 0.96);
+}
+"""
+
+var _main: Node3D
+var _water_materials: Array[ShaderMaterial] = []
+
+func _ready() -> void:
+    _main = get_parent() as Node3D
+    if _main == null:
+        queue_free()
+        return
+    call_deferred("_apply_visual_upgrade")
+
+func _apply_visual_upgrade() -> void:
+    _enhance_environment()
+    _add_cinematic_key_light()
+    _add_pool_reflection_probe()
+    _add_pool_detail_geometry()
+    _upgrade_camera_framing()
+    _upgrade_pool_water()
+
+func _enhance_environment() -> void:
+    var world := _main.get_node_or_null("WorldEnvironment") as WorldEnvironment
+    if world == null or world.environment == null:
+        return
+    var env := world.environment
+    # SSAO is supported by Godot's Compatibility renderer.
+    env.ssao_enabled = true
+    env.ssao_radius = 1.15
+    env.ssao_intensity = 1.35
+    env.ssao_power = 1.28
+    env.ssao_detail = 0.32
+    env.ssao_horizon = 0.06
+    env.ssao_sharpness = 0.86
+    env.ssao_light_affect = 0.12
+    env.ambient_light_energy = maxf(env.ambient_light_energy, 0.40)
+    env.glow_enabled = true
+    env.glow_intensity = 0.40
+    env.adjustment_enabled = true
+    env.adjustment_brightness = 0.99
+    env.adjustment_contrast = 1.17
+    env.adjustment_saturation = 0.88
+
+func _add_cinematic_key_light() -> void:
+    var light := DirectionalLight3D.new()
+    light.name = "CinematicShadowLight"
+    light.rotation_degrees = Vector3(-48.0, -28.0, 0.0)
+    light.light_color = Color(0.66, 0.78, 0.84)
+    light.light_energy = 0.28
+    light.shadow_enabled = true
+    light.shadow_bias = 0.045
+    light.shadow_normal_bias = 1.25
+    light.directional_shadow_max_distance = 48.0
+    _main.add_child(light)
+
+func _add_pool_reflection_probe() -> void:
+    var probe := ReflectionProbe.new()
+    probe.name = "PoolHallReflectionProbe"
+    probe.position = Vector3(0.0, 3.0, -0.3)
+    probe.size = Vector3(31.0, 5.8, 25.0)
+    probe.box_projection = true
+    probe.interior = true
+    probe.intensity = 0.48
+    probe.enable_shadows = false
+    probe.update_mode = ReflectionProbe.UPDATE_ONCE
+    _main.add_child(probe)
+
+func _make_material(color: Color, roughness: float, metallic: float) -> StandardMaterial3D:
+    var mat := StandardMaterial3D.new()
+    mat.albedo_color = color
+    mat.roughness = roughness
+    mat.metallic = metallic
+    return mat
+
+func _add_box(parent: Node, object_name: String, size: Vector3, position: Vector3, material: Material) -> MeshInstance3D:
+    var item := MeshInstance3D.new()
+    item.name = object_name
+    var mesh := BoxMesh.new()
+    mesh.size = size
+    item.mesh = mesh
+    item.position = position
+    item.material_override = material
+    parent.add_child(item)
+    return item
+
+func _add_cylinder(parent: Node, object_name: String, radius: float, height: float, position: Vector3, rotation_value: Vector3, material: Material) -> MeshInstance3D:
+    var item := MeshInstance3D.new()
+    item.name = object_name
+    var mesh := CylinderMesh.new()
+    mesh.top_radius = radius
+    mesh.bottom_radius = radius
+    mesh.height = height
+    mesh.radial_segments = 20
+    item.mesh = mesh
+    item.position = position
+    item.rotation = rotation_value
+    item.material_override = material
+    parent.add_child(item)
+    return item
+
+func _add_pool_detail_geometry() -> void:
+    var root := Node3D.new()
+    root.name = "PoolHall_HighDetailPass"
+    _main.add_child(root)
+
+    var brushed_steel := _make_material(Color(0.34, 0.43, 0.45), 0.24, 0.82)
+    var dark_steel := _make_material(Color(0.045, 0.064, 0.071), 0.46, 0.48)
+    var worn_tile := _make_material(Color(0.38, 0.49, 0.49), 0.34, 0.12)
+    var drain_dark := _make_material(Color(0.018, 0.027, 0.031), 0.72, 0.18)
+
+    # Ceiling service pipes and their brackets add a believable industrial scale.
+    for side in [-1.0, 1.0]:
+        var pipe_x := side * 15.9
+        _add_cylinder(root, "CeilingServicePipe", 0.105, 27.0,
+            Vector3(pipe_x, 6.54, -0.1), Vector3(PI * 0.5, 0.0, 0.0), brushed_steel)
+        for z in [-12.0, -6.0, 0.0, 6.0, 12.0]:
+            _add_cylinder(root, "PipeCoupler", 0.155, 0.14,
+                Vector3(pipe_x, 6.54, z), Vector3(PI * 0.5, 0.0, 0.0), dark_steel)
+        _add_cylinder(root, "WallConduit", 0.045, 27.0,
+            Vector3(side * 17.22, 0.38, -0.1), Vector3(PI * 0.5, 0.0, 0.0), brushed_steel)
+
+    # Recessed ventilation panels on both long walls.
+    for side in [-1.0, 1.0]:
+        for z in [-9.0, 0.0, 9.0]:
+            var panel_x := side * 17.66
+            _add_box(root, "VentHousing", Vector3(0.09, 1.08, 2.25),
+                Vector3(panel_x, 4.78, z), dark_steel)
+            for slat in range(7):
+                var y := 4.32 + float(slat) * 0.15
+                _add_box(root, "VentSlat", Vector3(0.12, 0.045, 2.03),
+                    Vector3(panel_x - side * 0.07, y, z), brushed_steel)
+
+    # Stainless ladders, underwater lane guides, and overflow drains.
+    for pool_x in [-7.5, 7.5]:
+        for rail_x in [-0.39, 0.39]:
+            _add_cylinder(root, "PoolLadderRail", 0.055, 1.98,
+                Vector3(pool_x + rail_x, -0.55, 1.50), Vector3.ZERO, brushed_steel)
+        for rung_y in [-0.12, -0.62, -1.12, -1.62]:
+            _add_cylinder(root, "PoolLadderRung", 0.047, 0.82,
+                Vector3(pool_x, rung_y, 1.42), Vector3(0.0, 0.0, PI * 0.5), brushed_steel)
+
+        _add_box(root, "PoolOverflowChannel", Vector3(5.85, 0.045, 0.16),
+            Vector3(pool_x, -0.045, 1.78), dark_steel)
+        for slot in range(24):
+            var slot_x := pool_x - 2.78 + float(slot) * 0.242
+            _add_box(root, "OverflowDrainSlot", Vector3(0.035, 0.025, 0.115),
+                Vector3(slot_x, -0.015, 1.78), brushed_steel)
+
+        _add_box(root, "UnderwaterLaneStripe", Vector3(0.075, 0.022, 4.95),
+            Vector3(pool_x, -2.185, -1.5), drain_dark)
+        for end_z in [-3.88, 0.88]:
+            _add_box(root, "UnderwaterLaneEndMark", Vector3(1.0, 0.022, 0.075),
+                Vector3(pool_x, -2.182, end_z), drain_dark)
+
+    # Thin architectural reveal lines make the large wall surfaces read as built space.
+    for side in [-1.0, 1.0]:
+        for y in [1.15, 4.85]:
+            _add_box(root, "WallMetalReveal", Vector3(0.075, 0.055, 28.6),
+                Vector3(side * 17.66, y, 0.0), worn_tile)
+
+func _upgrade_camera_framing() -> void:
+    var player := _main.get_node_or_null("Player") as CharacterBody3D
+    if player == null:
+        return
+    var arm := player.get_node_or_null("CameraPivot/CameraArm") as SpringArm3D
+    var camera := player.get_node_or_null("CameraPivot/CameraArm/MainCamera") as Camera3D
+    if arm:
+        arm.spring_length = 4.65
+        arm.margin = 0.14
+    if camera:
+        camera.fov = 63.0
+
+func _upgrade_pool_water() -> void:
+    var shader := Shader.new()
+    shader.code = POOL_WATER_SHADER
+    var material := ShaderMaterial.new()
+    material.shader = shader
+    material.set_shader_parameter("player_position", Vector3.ZERO)
+    material.set_shader_parameter("disturbance", 0.0)
+
+    for item in _main.find_children("*", "MeshInstance3D", true, false):
+        var mesh_instance := item as MeshInstance3D
+        if String(mesh_instance.name).ends_with("WaterSurface"):
+            mesh_instance.material_override = material
+    _water_materials.append(material)
+
+func _process(_delta: float) -> void:
+    if _water_materials.is_empty():
+        return
+    var player := _main.get_node_or_null("Player") as CharacterBody3D
+    if player == null:
+        return
+    var speed := Vector2(player.velocity.x, player.velocity.z).length()
+    var disturbance := clampf(speed / 4.5, 0.0, 1.0) if bool(player.get("swimming")) else 0.0
+    for material in _water_materials:
+        material.set_shader_parameter("player_position", player.global_position)
+        material.set_shader_parameter("disturbance", disturbance)
