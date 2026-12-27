@@ -38,6 +38,49 @@ void fragment() {
 }
 """
 
+
+const TRIPLANAR_PBR_SHADER := """
+shader_type spatial;
+render_mode diffuse_burley, specular_schlick_ggx;
+uniform sampler2D albedo_map : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D roughness_map : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform vec3 tint : source_color = vec3(1.0);
+uniform float uv_scale = 0.6666667;
+varying vec3 world_position;
+varying vec3 world_normal;
+
+void vertex() {
+    world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+    world_normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
+}
+
+void fragment() {
+    vec3 n = normalize(world_normal);
+    vec3 weights = pow(abs(n), vec3(6.0));
+    weights /= max(weights.x + weights.y + weights.z, 0.0001);
+
+    vec2 uv_x = world_position.zy * uv_scale;
+    vec2 uv_y = world_position.xz * uv_scale;
+    vec2 uv_z = world_position.xy * uv_scale;
+
+    vec3 color_x = texture(albedo_map, uv_x).rgb;
+    vec3 color_y = texture(albedo_map, uv_y).rgb;
+    vec3 color_z = texture(albedo_map, uv_z).rgb;
+    float rough_x = texture(roughness_map, uv_x).r;
+    float rough_y = texture(roughness_map, uv_y).r;
+    float rough_z = texture(roughness_map, uv_z).r;
+
+    vec3 surface_color = color_x * weights.x + color_y * weights.y + color_z * weights.z;
+    float surface_roughness = rough_x * weights.x + rough_y * weights.y + rough_z * weights.z;
+
+    float grain = sin(world_position.x * 31.0 + sin(world_position.z * 13.0)) * 0.008;
+    ALBEDO = surface_color * tint * (1.0 + grain);
+    ROUGHNESS = clamp(surface_roughness, 0.24, 1.0);
+    METALLIC = 0.0;
+    SPECULAR = 0.42;
+}
+"""
+
 var _main: Node3D
 var _water_materials: Array[ShaderMaterial] = []
 
@@ -55,21 +98,15 @@ func _apply_visual_upgrade() -> void:
     _add_pool_detail_geometry()
     _upgrade_camera_framing()
     _upgrade_pool_water()
+    _apply_awaken_pool_pbr()
 
 func _enhance_environment() -> void:
     var world := _main.get_node_or_null("WorldEnvironment") as WorldEnvironment
     if world == null or world.environment == null:
         return
     var env := world.environment
-    # SSAO is supported by Godot's Compatibility renderer.
-    env.ssao_enabled = true
-    env.ssao_radius = 1.15
-    env.ssao_intensity = 1.35
-    env.ssao_power = 1.28
-    env.ssao_detail = 0.32
-    env.ssao_horizon = 0.06
-    env.ssao_sharpness = 0.86
-    env.ssao_light_affect = 0.12
+    # The Mobile renderer does not implement SSAO; PBR surface maps provide the material detail.
+    env.ssao_enabled = false
     env.ambient_light_energy = maxf(env.ambient_light_energy, 0.40)
     env.glow_enabled = true
     env.glow_intensity = 0.40
@@ -220,6 +257,72 @@ func _upgrade_pool_water() -> void:
         if String(mesh_instance.name).ends_with("WaterSurface"):
             mesh_instance.material_override = material
     _water_materials.append(material)
+
+
+func _make_triplanar_material(albedo: Texture2D, roughness: Texture2D, tint: Color, scale: float) -> ShaderMaterial:
+    var shader := Shader.new()
+    shader.code = TRIPLANAR_PBR_SHADER
+    var material := ShaderMaterial.new()
+    material.shader = shader
+    material.set_shader_parameter("albedo_map", albedo)
+    material.set_shader_parameter("roughness_map", roughness)
+    material.set_shader_parameter("tint", tint)
+    material.set_shader_parameter("uv_scale", scale)
+    return material
+
+func _apply_awaken_pool_pbr() -> void:
+    var floor_albedo_path := "res://assets/textures/floor_tiles_08/floor_tiles_08_diff_1k.jpg"
+    var floor_rough_path := "res://assets/textures/floor_tiles_08/floor_tiles_08_rough_1k.jpg"
+    var wall_albedo_path := "res://assets/textures/concrete_wall_001/concrete_wall_001_diff_1k.jpg"
+    var wall_rough_path := "res://assets/textures/concrete_wall_001/concrete_wall_001_rough_1k.jpg"
+
+    if not ResourceLoader.exists(floor_albedo_path) or not ResourceLoader.exists(floor_rough_path):
+        push_warning("PBR floor maps are missing; run scripts/fetch_visual_assets.sh before exporting.")
+        return
+    if not ResourceLoader.exists(wall_albedo_path) or not ResourceLoader.exists(wall_rough_path):
+        push_warning("PBR wall maps are missing; run scripts/fetch_visual_assets.sh before exporting.")
+        return
+
+    var floor_albedo := load(floor_albedo_path) as Texture2D
+    var floor_roughness := load(floor_rough_path) as Texture2D
+    var wall_albedo := load(wall_albedo_path) as Texture2D
+    var wall_roughness := load(wall_rough_path) as Texture2D
+    if floor_albedo == null or floor_roughness == null or wall_albedo == null or wall_roughness == null:
+        push_warning("PBR texture import failed; keeping the procedural materials.")
+        return
+
+    var floor_material := _make_triplanar_material(
+        floor_albedo, floor_roughness, Color(0.78, 0.87, 0.84), 0.6666667
+    )
+    var wall_material := _make_triplanar_material(
+        wall_albedo, wall_roughness, Color(0.76, 0.84, 0.82), 0.6666667
+    )
+
+    var floor_names: Array[String] = [
+        "RearFloorSlab", "FrontFloorSlab", "WestMiddleSlab",
+        "CenterMiddleSlab", "EastMiddleSlab", "CorridorFloor"
+    ]
+    var wall_names: Array[String] = [
+        "WestWall", "EastWall", "EntryWall", "BackWallLeft",
+        "BackWallRight", "BackWallAboveGate", "Ceiling",
+        "CorridorWestWall", "CorridorEastWall", "CorridorCeiling"
+    ]
+
+    var applied_floor := 0
+    var applied_wall := 0
+    for item in _main.find_children("*", "MeshInstance3D", true, false):
+        var mesh_instance := item as MeshInstance3D
+        if not mesh_instance.has_meta("architectural_size"):
+            continue
+        var parent_name := String(mesh_instance.get_parent().name)
+        if floor_names.has(parent_name) or parent_name.ends_with("PoolBottom") or parent_name.contains("PoolWall"):
+            mesh_instance.material_override = floor_material
+            applied_floor += 1
+        elif wall_names.has(parent_name):
+            mesh_instance.material_override = wall_material
+            applied_wall += 1
+
+    print("Awakening Pool PBR: floor surfaces=", applied_floor, " wall surfaces=", applied_wall)
 
 func _process(_delta: float) -> void:
     if _water_materials.is_empty():
