@@ -326,13 +326,17 @@ func _upgrade_camera_framing() -> void:
     var player := _main.get_node_or_null("Player") as CharacterBody3D
     if player == null:
         return
+    var pivot := player.get_node_or_null("CameraPivot") as Node3D
     var arm := player.get_node_or_null("CameraPivot/CameraArm") as SpringArm3D
     var camera := player.get_node_or_null("CameraPivot/CameraArm/MainCamera") as Camera3D
+    if pivot:
+        pivot.position.y = 1.56
     if arm:
-        arm.spring_length = 4.65
-        arm.margin = 0.14
+        # Bring the character closer so facial work is visible on a phone screen.
+        arm.spring_length = 3.72
+        arm.margin = 0.12
     if camera:
-        camera.fov = 63.0
+        camera.fov = 58.0
 
 func _upgrade_pool_water() -> void:
     var shader := Shader.new()
