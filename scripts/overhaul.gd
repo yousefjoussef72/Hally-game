@@ -83,6 +83,9 @@ func _ready() -> void:
 	_puzzle()
 	var pool_expansion: Node = load("res://scripts/pool_expansion.gd").new()
 	main.add_child(pool_expansion)
+	var visual_upgrade: Node = load("res://scripts/visual_upgrade.gd").new()
+	visual_upgrade.name = "VisualUpgrade"
+	main.add_child(visual_upgrade)
 
 func _restyle(node: Node) -> void:
 	for child in node.get_children():
