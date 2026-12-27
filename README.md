@@ -30,7 +30,7 @@
 All six areas now have zone-specific PBR floor materials and tinted plaster wall materials. The pool retains its wet tile treatment; Yellow Complex uses worn carpet, Dead Mall terrazzo, Endless Hotel weathered wood, Forgotten School worn concrete, and Arrival Terminal a cooler concrete surface. Reflection probes are placed per campaign zone. Textures are downloaded by the Android workflow before Godot imports the project.
 
 
-Android visual campaign test package ID: `com.thestillhour.game.visualzones` (version 0.2). It is intentionally separate from earlier test APKs so it can be installed alongside them.
+Android visual campaign test package ID: `com.thestillhour.game.hugemaze` (version 0.2). It is intentionally separate from earlier test APKs so it can be installed alongside them.
 
 
 ## THE ECHO MAZE — wide-scale rebuild (v0.3)
