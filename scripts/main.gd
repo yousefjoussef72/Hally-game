@@ -10,7 +10,11 @@ const ZONE_NAMES: Array[String] = [
 	"AWAKENING POOL", "YELLOW COMPLEX", "DEAD MALL",
 	"ENDLESS HOTEL", "FORGOTTEN SCHOOL", "ARRIVAL TERMINAL"
 ]
-const ZONE_CENTERS: Array[float] = [0.0, -47.0, -94.0, -141.0, -188.0, -235.0]
+const ZONE_CENTERS: Array[float] = [0.0, -262.0, -309.0, -356.0, -403.0, -450.0]
+const MAZE_COLUMNS := 11
+const MAZE_ROWS := 13
+const MAZE_CELL_SIZE := 14.0
+const MAZE_FIRST_ROW_Z := -54.0
 const PUZZLE_ORDERS: Dictionary = {
 	0: ["moon", "eye", "wave"],
 	1: ["yellow_three", "yellow_one", "yellow_two"],
@@ -58,6 +62,7 @@ var _tube_batches: Dictionary = {}
 var maze_step: int = 0
 var maze_solved: bool = false
 var maze_gate: StaticBody3D
+var maze_solution_path: Array[Vector2i] = []
 
 func _ready() -> void:
 	add_to_group("game_controller")
@@ -573,12 +578,12 @@ func _create_valve(valve_id: String, display_name: String, position: Vector3, ro
 func _build_exit() -> void:
 	var area := Area3D.new()
 	area.name = "MazeChapterExit"
-	area.position = Vector3(0, 1.0, -42.0)
+	area.position = Vector3(0.0, 1.0, MAZE_FIRST_ROW_Z - float(MAZE_ROWS - 1) * MAZE_CELL_SIZE - 11.0)
 	area.collision_layer = 0
 	area.collision_mask = 1
 	var shape_node := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(28.0, 3.0, 1.5)
+	shape.size = Vector3(MAZE_CELL_SIZE, 4.0, 2.2)
 	shape_node.shape = shape
 	area.add_child(shape_node)
 	add_child(area)
@@ -586,7 +591,8 @@ func _build_exit() -> void:
 
 
 func _build_first_maze() -> void:
-	# Expand the old narrow connector into a traversable multi-turn labyrinth.
+	# A sprawling 11 x 13-cell labyrinth. Each cell is 14 metres wide.
+	# This replaces the short connector with a continuous, explorable maze.
 	for node_name in ["CorridorWestWall", "CorridorEastWall", "CorridorCeiling",
 			"PassageArchLeft", "PassageArchRight", "PassageArchTop"]:
 		for old_node in find_children(node_name, "Node3D", true, false):
@@ -595,60 +601,376 @@ func _build_first_maze() -> void:
 				var old_shape := old_node.get_node_or_null("CollisionShape3D") as CollisionShape3D
 				if old_shape:
 					old_shape.disabled = true
-	var stone := _make_material(Color(0.20, 0.27, 0.29), 0.88, 0.08)
-	var edge := _make_material(Color(0.34, 0.43, 0.43), 0.55, 0.24)
-	var floor_mat := _make_material(Color(0.16, 0.22, 0.24), 0.92)
-	var amber := _make_material(Color(0.55, 0.31, 0.13), 0.4, 0.12, Color(0.35, 0.12, 0.035))
-	_make_box("MazeFloorExtension", Vector3(30.0, 0.5, 10.5), Vector3(0, -0.25, -38.5), floor_mat)
-	_make_box("MazeWestBoundary", Vector3(0.55, 4.8, 28.5), Vector3(-15.0, 2.4, -29.0), stone)
-	_make_box("MazeEastBoundary", Vector3(0.55, 4.8, 28.5), Vector3(15.0, 2.4, -29.0), stone)
-	_make_box("MazeCeiling", Vector3(30.0, 0.28, 28.5), Vector3(0, 6.6, -29.0), stone, self, false)
-	var gap_centers: Array[float] = [-10.0, 10.0, -10.0, 10.0, -10.0, 10.0]
-	for i in range(gap_centers.size()):
-		var z := -18.0 - float(i) * 4.0
-		var gap := gap_centers[i]
-		var left_len := gap + 13.0
-		var right_len := 13.0 - gap
-		if left_len > 0.5:
-			_make_box("MazePartition_%02d_A" % i, Vector3(left_len, 4.25, 0.42),
-				Vector3(-14.0 + left_len * 0.5, 2.125, z), stone)
-		if right_len > 0.5:
-			_make_box("MazePartition_%02d_B" % i, Vector3(right_len, 4.25, 0.42),
-				Vector3(gap + 2.0 + right_len * 0.5, 2.125, z), stone)
-		_make_box("MazeThreshold_%02d" % i, Vector3(3.6, 0.035, 0.12),
-			Vector3(gap, 0.025, z + 0.28), amber, self, false)
-	for i in range(7):
-		var z := -16.0 - float(i) * 4.0
-		_add_arch_rib("MazeVaultRib", Vector3(0, 0, z), 14.2, 6.25, 0.22, edge, self)
-		var lamp := MeshInstance3D.new()
+
+	var maze_width := float(MAZE_COLUMNS) * MAZE_CELL_SIZE
+	var maze_length := float(MAZE_ROWS) * MAZE_CELL_SIZE
+	var top_boundary_z := MAZE_FIRST_ROW_Z + MAZE_CELL_SIZE * 0.5
+	var bottom_boundary_z := MAZE_FIRST_ROW_Z - float(MAZE_ROWS - 1) * MAZE_CELL_SIZE - MAZE_CELL_SIZE * 0.5
+	var maze_center_z := (top_boundary_z + bottom_boundary_z) * 0.5
+
+	var stone := _make_material(Color(0.16, 0.21, 0.24), 0.92, 0.04)
+	var edge := _make_material(Color(0.34, 0.43, 0.46), 0.34, 0.72, Color(0.035, 0.075, 0.09))
+	var dark_metal := _make_material(Color(0.035, 0.055, 0.065), 0.48, 0.78)
+	var amber := _make_material(Color(0.62, 0.31, 0.12), 0.32, 0.18, Color(0.42, 0.12, 0.025))
+	var floor_mat := _make_material(Color(0.19, 0.25, 0.28), 0.36, 0.12)
+
+	# One uninterrupted floor surface joins the entrance, every passage and the exit.
+	_make_box("MazeGrandFloor", Vector3(maze_width, 0.5, maze_length),
+		Vector3(0.0, -0.25, maze_center_z), floor_mat)
+	_make_box("MazeEntryApron", Vector3(18.0, 0.5, 15.0),
+		Vector3(0.0, -0.25, (top_boundary_z - 32.0) * 0.5), floor_mat)
+	_make_box("MazeExitApproach", Vector3(12.0, 0.5, 18.0),
+		Vector3(0.0, -0.25, (bottom_boundary_z + ZONE_CENTERS[1] + 15.0) * 0.5), floor_mat)
+
+	# Start with every cell sealed, then carve a continuous depth-first labyrinth.
+	var cell_walls: Array = []
+	for row in range(MAZE_ROWS):
+		var row_data: Array = []
+		for col in range(MAZE_COLUMNS):
+			row_data.append({"N": true, "E": true, "S": true, "W": true})
+		cell_walls.append(row_data)
+
+	var start_cell := Vector2i(int(MAZE_COLUMNS / 2), 0)
+	var end_cell := Vector2i(int(MAZE_COLUMNS / 2), MAZE_ROWS - 1)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20261227
+	var visited: Dictionary = {start_cell: true}
+	var stack: Array[Vector2i] = [start_cell]
+	var directions: Array[Dictionary] = [
+		{"delta": Vector2i(0, -1), "wall": "N", "opposite": "S"},
+		{"delta": Vector2i(1, 0), "wall": "E", "opposite": "W"},
+		{"delta": Vector2i(0, 1), "wall": "S", "opposite": "N"},
+		{"delta": Vector2i(-1, 0), "wall": "W", "opposite": "E"}
+	]
+	while not stack.is_empty():
+		var current: Vector2i = stack[stack.size() - 1]
+		var choices: Array[Dictionary] = []
+		for direction in directions:
+			var delta: Vector2i = direction["delta"]
+			var next_cell := current + delta
+			if next_cell.x < 0 or next_cell.x >= MAZE_COLUMNS:
+				continue
+			if next_cell.y < 0 or next_cell.y >= MAZE_ROWS:
+				continue
+			if not visited.has(next_cell):
+				choices.append({
+					"cell": next_cell,
+					"wall": String(direction["wall"]),
+					"opposite": String(direction["opposite"])
+				})
+		if choices.is_empty():
+			stack.pop_back()
+		else:
+			var choice: Dictionary = choices[rng.randi_range(0, choices.size() - 1)]
+			var next_cell: Vector2i = choice["cell"]
+			var current_walls: Dictionary = cell_walls[current.y][current.x]
+			current_walls[String(choice["wall"])] = false
+			cell_walls[current.y][current.x] = current_walls
+			var next_walls: Dictionary = cell_walls[next_cell.y][next_cell.x]
+			next_walls[String(choice["opposite"])] = false
+			cell_walls[next_cell.y][next_cell.x] = next_walls
+			visited[next_cell] = true
+			stack.append(next_cell)
+
+	# Cross-links make the route less linear and create loops, backtracking and dead ends.
+	for row in range(MAZE_ROWS):
+		for col in range(MAZE_COLUMNS):
+			if col < MAZE_COLUMNS - 1 and rng.randf() < 0.105:
+				_open_maze_edge(cell_walls, Vector2i(col, row), "E")
+			if row < MAZE_ROWS - 1 and rng.randf() < 0.105:
+				_open_maze_edge(cell_walls, Vector2i(col, row), "S")
+
+	# Break the rhythm with three large 28-metre atria carved into the maze.
+	var atrium_starts: Array[Vector2i] = [
+		Vector2i(1, 3), Vector2i(7, 6), Vector2i(2, 9)
+	]
+	for atrium in atrium_starts:
+		for dy in range(2):
+			for dx in range(2):
+				var cell := Vector2i(atrium.x + dx, atrium.y + dy)
+				if dx == 0:
+					_open_maze_edge(cell_walls, cell, "E")
+				if dy == 0:
+					_open_maze_edge(cell_walls, cell, "S")
+		_open_maze_edge(cell_walls, atrium, "N")
+
+	# The start and the far exit are the only perimeter openings.
+	var start_walls: Dictionary = cell_walls[start_cell.y][start_cell.x]
+	start_walls["N"] = false
+	cell_walls[start_cell.y][start_cell.x] = start_walls
+	var end_walls: Dictionary = cell_walls[end_cell.y][end_cell.x]
+	end_walls["S"] = false
+	cell_walls[end_cell.y][end_cell.x] = end_walls
+
+	# Wall heights vary from 9 to 17 metres. The maze has no low room ceiling:
+	# its tall walls, open voids and distant beams make the area feel enormous.
+	for row in range(MAZE_ROWS):
+		for col in range(MAZE_COLUMNS):
+			var cell_position := _maze_cell_position(col, row)
+			var walls: Dictionary = cell_walls[row][col]
+			var wall_height := 9.2 + float((row * 5 + col * 3) % 5) * 1.35
+			var north_height := 17.0 if row == 0 else wall_height
+			var west_height := 17.0 if col == 0 else wall_height
+			if bool(walls["N"]):
+				_create_maze_wall_segment(
+					"MazeWall_N_%02d_%02d" % [row, col],
+					Vector3(MAZE_CELL_SIZE, north_height, 0.72),
+					Vector3(cell_position.x, north_height * 0.5, cell_position.z + MAZE_CELL_SIZE * 0.5),
+					stone, edge
+				)
+			if bool(walls["W"]):
+				_create_maze_wall_segment(
+					"MazeWall_W_%02d_%02d" % [row, col],
+					Vector3(0.72, west_height, MAZE_CELL_SIZE),
+					Vector3(cell_position.x - MAZE_CELL_SIZE * 0.5, west_height * 0.5, cell_position.z),
+					stone, edge
+				)
+			if col == MAZE_COLUMNS - 1 and bool(walls["E"]):
+				_create_maze_wall_segment(
+					"MazeWall_E_%02d" % row,
+					Vector3(0.72, 17.0, MAZE_CELL_SIZE),
+					Vector3(cell_position.x + MAZE_CELL_SIZE * 0.5, 8.5, cell_position.z),
+					stone, edge
+				)
+			if row == MAZE_ROWS - 1 and bool(walls["S"]):
+				_create_maze_wall_segment(
+					"MazeWall_S_%02d" % col,
+					Vector3(MAZE_CELL_SIZE, 17.0, 0.72),
+					Vector3(cell_position.x, 8.5, cell_position.z - MAZE_CELL_SIZE * 0.5),
+					stone, edge
+				)
+
+	# Oversized service ducts follow the perimeter far above the player's head.
+	for side in [-1.0, 1.0]:
+		var duct_x := side * (maze_width * 0.5 - 1.8)
+		var duct_points := PackedVector3Array([
+			Vector3(duct_x, 15.2, top_boundary_z),
+			Vector3(duct_x, 15.2, maze_center_z),
+			Vector3(duct_x, 15.2, bottom_boundary_z)
+		])
+		_add_tube_path("MazeOuterServiceDuct", duct_points, 0.38, dark_metal, self)
+		for row in range(1, MAZE_ROWS, 3):
+			var bracket_cell := _maze_cell_position(0 if side < 0.0 else MAZE_COLUMNS - 1, row)
+			_add_tube_path("MazeDuctBracket", PackedVector3Array([
+				Vector3(duct_x, 15.2, bracket_cell.z),
+				Vector3(duct_x, 9.0, bracket_cell.z)
+			]), 0.12, edge, self)
+
+	# Every atrium gets huge structural ribs, pylons, a suspended crown and light.
+	for i in range(atrium_starts.size()):
+		var atrium_start := atrium_starts[i]
+		var corner_a := _maze_cell_position(atrium_start.x, atrium_start.y)
+		var corner_b := _maze_cell_position(atrium_start.x + 1, atrium_start.y + 1)
+		var atrium_center := (corner_a + corner_b) * 0.5
+		var ring_points := PackedVector3Array()
+		for point_index in range(49):
+			var angle := TAU * float(point_index) / 48.0
+			ring_points.append(atrium_center + Vector3(cos(angle) * 11.8, 0.055, sin(angle) * 11.8))
+		_add_tube_path("MazeAtriumFloorRing_%02d" % i, ring_points, 0.075, amber if i == 1 else edge, self)
+		_add_arch_rib("MazeAtriumVault_%02d" % i, atrium_center, 28.0, 21.0, 0.9, edge, self)
+		for side_x in [-1.0, 1.0]:
+			for side_z in [-1.0, 1.0]:
+				var pillar_position := atrium_center + Vector3(side_x * 12.3, 9.0, side_z * 12.3)
+				_make_box("MazeAtriumPylon_%02d" % i, Vector3(1.35, 18.0, 1.35),
+					pillar_position, dark_metal, self, false)
+				_make_box("MazeAtriumPylonCap", Vector3(1.9, 0.28, 1.9),
+					pillar_position + Vector3(0, 9.1, 0), edge, self, false)
+		var crown := MeshInstance3D.new()
+		crown.name = "MazeAtriumCrown_%02d" % i
+		var crown_mesh := TorusMesh.new()
+		crown_mesh.inner_radius = 0.24
+		crown_mesh.outer_radius = 0.38
+		crown_mesh.rings = 36
+		crown_mesh.ring_segments = 12
+		crown.mesh = crown_mesh
+		crown.position = atrium_center + Vector3(0, 17.5, 0)
+		crown.scale = Vector3(11.5, 11.5, 11.5)
+		crown.material_override = amber if i == 1 else edge
+		add_child(crown)
+		if i == 1:
+			var puddle := MeshInstance3D.new()
+			puddle.name = "MazeFloodedAtriumSurface"
+			var puddle_mesh := PlaneMesh.new()
+			puddle_mesh.size = Vector2(17.5, 17.5)
+			puddle_mesh.subdivide_width = 36
+			puddle_mesh.subdivide_depth = 36
+			puddle.mesh = puddle_mesh
+			puddle.position = atrium_center + Vector3(0, 0.035, 0)
+			var water_shader := Shader.new()
+			water_shader.code = """
+shader_type spatial;
+render_mode blend_mix, cull_disabled, depth_draw_never;
+void vertex() {
+	VERTEX.y += sin(VERTEX.x * 1.7 + TIME * 0.5) * 0.018;
+	VERTEX.y += cos(VERTEX.z * 2.1 - TIME * 0.42) * 0.016;
+}
+void fragment() {
+	float wave_a = sin(UV.x * 38.0 + TIME * 0.42);
+	float wave_b = cos(UV.y * 31.0 - TIME * 0.34);
+	float fresnel = pow(1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), 3.0);
+	ALBEDO = mix(vec3(0.018, 0.085, 0.105), vec3(0.12, 0.29, 0.32), 0.25 + fresnel * 0.4 + abs(wave_a * wave_b) * 0.08);
+	ROUGHNESS = 0.08;
+	METALLIC = 0.28;
+	ALPHA = 0.62;
+}
+"""
+			var puddle_material := ShaderMaterial.new()
+			puddle_material.shader = water_shader
+			puddle.material_override = puddle_material
+			add_child(puddle)
+		var practical := OmniLight3D.new()
+		practical.name = "MazeAtriumLight_%02d" % i
+		practical.position = atrium_center + Vector3(0, 15.4, 0)
+		practical.light_color = Color(0.62, 0.77, 0.83) if i != 1 else Color(0.9, 0.48, 0.24)
+		practical.light_energy = 1.0 if i == 0 else 0.72
+		practical.omni_range = 30.0
+		practical.shadow_enabled = false
+		add_child(practical)
+		var atrium_names: Array[String] = ["THE SILENT ROTUNDA", "THE FLOODED CROSSING", "THE EMPTY HANGAR"]
+		_add_label("MazeAtriumName_%02d" % i, atrium_names[i],
+			atrium_center + Vector3(0, 6.0, 0), 28,
+			Color(0.72, 0.82, 0.85) if i != 1 else Color(0.92, 0.68, 0.46))
+
+	# Sparse fixtures disappear into the huge overhead void between the atria.
+	for row in range(1, MAZE_ROWS, 2):
+		var target_col := (row * 3 + 2) % MAZE_COLUMNS
+		var lamp_position := _maze_cell_position(target_col, row)
 		var lamp_mesh := BoxMesh.new()
-		lamp_mesh.size = Vector3(1.25, 0.055, 0.18)
+		lamp_mesh.size = Vector3(2.4, 0.12, 0.42)
+		var lamp := MeshInstance3D.new()
+		lamp.name = "MazeCeilingFixture_%02d" % row
 		lamp.mesh = lamp_mesh
-		lamp.position = Vector3(0, 6.35, z + 1.0)
-		lamp.material_override = amber if i in [1, 4] else edge
+		lamp.position = lamp_position + Vector3(0, 8.8, 0)
+		lamp.material_override = amber if row in [3, 7, 11] else edge
 		add_child(lamp)
-		if i in [1, 4]:
-			var practical := OmniLight3D.new()
-			practical.position = Vector3(0, 5.9, z + 1.0)
-			practical.light_color = Color(0.76, 0.43, 0.22)
-			practical.light_energy = 0.38
-			practical.omni_range = 6.0
-			practical.shadow_enabled = false
-			add_child(practical)
-	_create_maze_switch("echo", "ECHO", Vector3(-10.0, 0.0, -21.0), edge)
-	_create_maze_switch("tide", "TIDE", Vector3(10.0, 0.0, -29.0), edge)
-	_create_maze_switch("still", "STILL", Vector3(-10.0, 0.0, -37.0), edge)
-	_add_label("MazeRiddle", "FIRST: WHAT RETURNS WITHOUT FEET\nSECOND: WHAT MOVES WITHOUT WALKING\nLAST: WHAT REMAINS WHEN BOTH ARE GONE",
-		Vector3(0, 3.0, -16.35), 19, Color(0.72, 0.78, 0.74))
-	_add_label("MazeWarning", "DO NOT FOLLOW THE LIGHT THAT FACES YOU",
-		Vector3(14.55, 2.9, -25.0), 16, Color(0.66, 0.48, 0.34))
-	maze_gate = _make_box("MazeExitGate", Vector3(29.5, 3.9, 0.42), Vector3(0, 1.95, -41.0), stone) as StaticBody3D
+		if row in [3, 7, 11]:
+			var light := OmniLight3D.new()
+			light.position = lamp_position + Vector3(0, 8.2, 0)
+			light.light_color = Color(0.85, 0.45, 0.22)
+			light.light_energy = 0.3
+			light.omni_range = 10.0
+			light.shadow_enabled = false
+			add_child(light)
+
+	# Solve the graph first, then put the three relays far apart along that path.
+	maze_solution_path = _find_maze_solution(cell_walls, start_cell, end_cell)
+	if maze_solution_path.size() < 12:
+		push_warning("Maze solution path is unexpectedly short.")
+	var path_size := maze_solution_path.size()
+	var first_index := clampi(int(path_size * 0.22), 1, path_size - 3)
+	var second_index := clampi(int(path_size * 0.52), first_index + 2, path_size - 2)
+	var third_index := clampi(int(path_size * 0.82), second_index + 2, path_size - 1)
+	var station_indices: Array[int] = [first_index, second_index, third_index]
+	var station_ids: Array[String] = ["echo", "tide", "still"]
+	var station_labels: Array[String] = ["RELAY 01", "RELAY 02", "RELAY 03"]
+	var station_clues: Array[String] = [
+		"THE FIRST VOICE HAS NO MOUTH",
+		"THE CURRENT MOVES WITHOUT WATER",
+		"STILLNESS IS THE LAST SIGNAL"
+	]
+	for station in range(3):
+		var path_cell: Vector2i = maze_solution_path[station_indices[station]]
+		var station_position := _maze_cell_position(path_cell.x, path_cell.y)
+		_create_maze_switch(station_ids[station], station_labels[station], station_position, edge)
+		_add_label("MazeRelayClue_%02d" % station, station_clues[station],
+			station_position + Vector3(0, 3.25, -3.0), 18, Color(0.78, 0.82, 0.78))
+		var plinth := _make_box("MazeRelayPlinth_%02d" % station,
+			Vector3(1.7, 0.24, 1.7), station_position + Vector3(2.5, 0.12, 0.0),
+			dark_metal, self, false)
+		plinth.rotation.y = deg_to_rad(45.0)
+		_make_box("MazeRelayPlinthLight_%02d" % station,
+			Vector3(1.3, 0.055, 1.3), station_position + Vector3(2.5, 0.27, 0.0),
+			amber if station == 2 else edge, self, false)
+
+	# A monumental exit door closes the far edge of the labyrinth.
+	maze_gate = _make_box("MazeExitGate", Vector3(13.6, 5.6, 0.7),
+		Vector3(0.0, 2.8, bottom_boundary_z), stone) as StaticBody3D
 	_add_label("MazeExitLabel", "THE WAY OUT IS NEVER THE WAY BACK",
-		Vector3(0, 4.4, -40.72), 18, Color(0.72, 0.78, 0.74))
-	for i in range(12):
-		var x := -12.0 + float(i) * 2.18
-		_make_box("MazeFloorInlay_%02d" % i, Vector3(0.035, 0.012, 0.65),
-			Vector3(x, 0.012, -17.0), edge, self, false)
+		Vector3(0.0, 6.8, bottom_boundary_z + 0.8), 24, Color(0.72, 0.80, 0.84))
+	_add_label("MazeWarning", "THE DISTANCE BETWEEN TWO LIGHTS IS NOT EMPTY",
+		Vector3(-maze_width * 0.5 + 3.0, 4.2, maze_center_z), 18, Color(0.76, 0.54, 0.40))
+
+func _maze_cell_position(col: int, row: int) -> Vector3:
+	var x := (float(col) - float(MAZE_COLUMNS - 1) * 0.5) * MAZE_CELL_SIZE
+	var z := MAZE_FIRST_ROW_Z - float(row) * MAZE_CELL_SIZE
+	return Vector3(x, 0.0, z)
+
+func _open_maze_edge(cell_walls: Array, cell: Vector2i, direction: String) -> void:
+	var delta := Vector2i.ZERO
+	var opposite := ""
+	match direction:
+		"N":
+			delta = Vector2i(0, -1)
+			opposite = "S"
+		"E":
+			delta = Vector2i(1, 0)
+			opposite = "W"
+		"S":
+			delta = Vector2i(0, 1)
+			opposite = "N"
+		"W":
+			delta = Vector2i(-1, 0)
+			opposite = "E"
+		_:
+			return
+	var next_cell := cell + delta
+	if next_cell.x < 0 or next_cell.x >= MAZE_COLUMNS or next_cell.y < 0 or next_cell.y >= MAZE_ROWS:
+		return
+	var current_walls: Dictionary = cell_walls[cell.y][cell.x]
+	current_walls[direction] = false
+	cell_walls[cell.y][cell.x] = current_walls
+	var next_walls: Dictionary = cell_walls[next_cell.y][next_cell.x]
+	next_walls[opposite] = false
+	cell_walls[next_cell.y][next_cell.x] = next_walls
+
+func _find_maze_solution(cell_walls: Array, start_cell: Vector2i, end_cell: Vector2i) -> Array[Vector2i]:
+	var directions: Array[Dictionary] = [
+		{"delta": Vector2i(0, -1), "wall": "N"},
+		{"delta": Vector2i(1, 0), "wall": "E"},
+		{"delta": Vector2i(0, 1), "wall": "S"},
+		{"delta": Vector2i(-1, 0), "wall": "W"}
+	]
+	var queue: Array[Vector2i] = [start_cell]
+	var parents: Dictionary = {start_cell: Vector2i(-1, -1)}
+	var cursor := 0
+	while cursor < queue.size():
+		var current: Vector2i = queue[cursor]
+		cursor += 1
+		if current == end_cell:
+			break
+		var walls: Dictionary = cell_walls[current.y][current.x]
+		for direction in directions:
+			if bool(walls[String(direction["wall"])]):
+				continue
+			var next_cell: Vector2i = current + Vector2i(direction["delta"])
+			if next_cell.x < 0 or next_cell.x >= MAZE_COLUMNS or next_cell.y < 0 or next_cell.y >= MAZE_ROWS:
+				continue
+			if not parents.has(next_cell):
+				parents[next_cell] = current
+				queue.append(next_cell)
+	var result: Array[Vector2i] = []
+	var origin := Vector2i(-1, -1)
+	if not parents.has(end_cell):
+		return result
+	var route_cell: Vector2i = end_cell
+	while route_cell != origin:
+		result.push_front(route_cell)
+		route_cell = parents[route_cell]
+	return result
+
+func _create_maze_wall_segment(node_name: String, size: Vector3, position: Vector3,
+		stone: Material, trim: Material) -> void:
+	_make_box(node_name, size, position, stone, self, true)
+	var cap_size := Vector3(
+		size.x + (0.12 if size.x > size.z else 0.0),
+		0.16,
+		size.z + (0.12 if size.z >= size.x else 0.0)
+	)
+	_make_box(node_name + "_Crown", cap_size,
+		position + Vector3(0.0, size.y * 0.5, 0.0), trim, self, false)
+	_make_box(node_name + "_Foot", Vector3(size.x, 0.16, size.z),
+		position - Vector3(0.0, size.y * 0.5 - 0.08, 0.0), trim, self, false)
+
 
 func _create_maze_switch(switch_id: String, label_text: String, position: Vector3, metal: Material) -> void:
 	var root := Node3D.new()
@@ -689,7 +1011,7 @@ func try_maze_switch(switch_id: String) -> void:
 				var tween := create_tween()
 				tween.set_trans(Tween.TRANS_SINE)
 				tween.set_ease(Tween.EASE_IN_OUT)
-				tween.tween_property(maze_gate, "position:y", 7.0, 2.6)
+				tween.tween_property(maze_gate, "position:y", 10.5, 3.2)
 				tween.tween_callback(func() -> void:
 					if is_instance_valid(maze_gate):
 						maze_gate.visible = false
