@@ -63,6 +63,10 @@ jobs:
           export/android/java_sdk_path = "$JAVA_HOME"
           EOF
 
+      - name: Download CC0 PBR environment textures
+        run: |
+          bash scripts/fetch_visual_assets.sh
+
       - name: Import project
         run: godot --headless --editor --path . --quit
 
